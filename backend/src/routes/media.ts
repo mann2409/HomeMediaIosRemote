@@ -87,7 +87,8 @@ Rules:
     const response = await client.messages.create({
       model: MODEL,
       max_tokens: 4000,
-      thinking: { type: "adaptive" },
+      // Picking 4 titles is a light task — low effort keeps this fast on screen load.
+      output_config: { effort: "low" },
       system,
       messages: [{ role: "user", content: "Give me my 4 recommendations now." }],
     });

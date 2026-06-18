@@ -41,5 +41,8 @@ const port = Number(process.env.PORT) || 3000;
 
 export default {
   port,
+  // Claude-backed routes (recommendations, chat) can take >10s; raise Bun's
+  // default 10s request idle timeout so long model calls aren't killed.
+  idleTimeout: 120,
   fetch: app.fetch,
 };

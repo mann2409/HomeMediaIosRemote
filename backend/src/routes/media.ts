@@ -1,13 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { Hono } from "hono";
 import { z } from "zod";
-import {
-  MOCK_LIBRARY,
-  MOCK_RESUME,
-  list_sessions,
-  search_library,
-  start_playback,
-} from "../lib/library";
+import { list_sessions, search_library, start_playback } from "../lib/library";
+import { getProvider } from "../lib/providers";
+import type { LibraryItem } from "../lib/providers";
 import type { ChatResponse, Recommendation } from "../types";
 
 const client = new Anthropic();
@@ -15,12 +11,12 @@ const MODEL = "claude-opus-4-6";
 
 const mediaRouter = new Hono();
 
-mediaRouter.get("/tools/sessions", (c) => {
-  return c.json({ data: list_sessions() });
+mediaRouter.get("/tools/sessions", async (c) => {
+  return c.json({ data: await list_sessions() });
 });
 
-mediaRouter.get("/tools/resume", (c) => {
-  return c.json({ data: MOCK_RESUME });
+mediaRouter.get("/tools/resume", async (c) => {
+  return c.json({ data: await getProvider().getResume() });
 });
 
 const playbackSchema = z.object({ itemId: z.string(), sessionId: z.string() });
@@ -46,8 +42,8 @@ function stripFences(text: string): string {
     .trim();
 }
 
-function fallbackRecommendations(): Recommendation[] {
-  return MOCK_LIBRARY.slice(0, 4).map((item) => ({
+function fallbackRecommendations(library: LibraryItem[]): Recommendation[] {
+  return library.slice(0, 4).map((item) => ({
     itemId: item.itemId,
     title: item.title,
     year: item.year,
@@ -59,14 +55,23 @@ function fallbackRecommendations(): Recommendation[] {
 }
 
 mediaRouter.get("/tools/recommendations", async (c) => {
+  const provider = getProvider();
+  const [library, resume] = await Promise.all([
+    provider.listLibrary(),
+    provider.getResume(),
+  ]);
+
   try {
+    if (library.length === 0) {
+      throw new Error("Library is empty; cannot generate recommendations");
+    }
     const system = `You are a media recommendation engine for a personal streaming library.
 
 The user's full library (JSON):
-${JSON.stringify(MOCK_LIBRARY)}
+${JSON.stringify(library)}
 
 The user's in-progress "resume" queue (JSON):
-${JSON.stringify(MOCK_RESUME)}
+${JSON.stringify(resume)}
 
 Pick exactly 4 recommendations the user has NOT finished watching. Reason about mood, genre similarity, and what pairs well with what they're already watching. Prefer a varied, appealing mix.
 
@@ -100,7 +105,7 @@ Rules:
     return c.json({ data: parsed.slice(0, 4) });
   } catch (err) {
     console.error("[recommendations] falling back:", err);
-    return c.json({ data: fallbackRecommendations() });
+    return c.json({ data: fallbackRecommendations(library) });
   }
 });
 
@@ -136,22 +141,22 @@ const chatTools: Anthropic.Tool[] = [
   },
 ];
 
-function executeChatTool(
+async function executeChatTool(
   name: string,
   input: unknown
-): { result: string; playback?: ChatResponse["played"] } {
+): Promise<{ result: string; playback?: ChatResponse["played"] }> {
   const obj = (input ?? {}) as Record<string, unknown>;
   switch (name) {
     case "search_library": {
       const query = typeof obj.query === "string" ? obj.query : "";
-      return { result: JSON.stringify(search_library(query)) };
+      return { result: JSON.stringify(await search_library(query)) };
     }
     case "list_sessions":
-      return { result: JSON.stringify(list_sessions()) };
+      return { result: JSON.stringify(await list_sessions()) };
     case "start_playback": {
       const itemId = typeof obj.itemId === "string" ? obj.itemId : "";
       const sessionId = typeof obj.sessionId === "string" ? obj.sessionId : "";
-      const playbackResult = start_playback(itemId, sessionId);
+      const playbackResult = await start_playback(itemId, sessionId);
       const played =
         playbackResult.status === "playing" && playbackResult.nowPlaying
           ? {
@@ -184,11 +189,12 @@ mediaRouter.post("/chat", async (c) => {
     }
     const { message, sessionId } = parsedBody.data;
 
+    const sessions = await list_sessions();
     const activeSession =
       (sessionId
-        ? list_sessions().find((s) => s.sessionId === sessionId)
-        : undefined) ?? list_sessions().find((s) => s.active);
-    const defaultSessionId = activeSession?.sessionId ?? "s1";
+        ? sessions.find((s) => s.sessionId === sessionId)
+        : undefined) ?? sessions.find((s) => s.active);
+    const defaultSessionId = activeSession?.sessionId ?? sessions[0]?.sessionId ?? "s1";
 
     const system = `You are a helpful media assistant for a personal streaming app.
 
@@ -239,7 +245,7 @@ Keep replies short, friendly, and conversational. Confirm what you played and on
 
         const toolResults: Anthropic.ToolResultBlockParam[] = [];
         for (const block of toolUseBlocks) {
-          const { result, playback } = executeChatTool(block.name, block.input);
+          const { result, playback } = await executeChatTool(block.name, block.input);
           if (playback) played = playback;
           toolResults.push({
             type: "tool_result",

@@ -8,6 +8,18 @@ const envSchema = z.object({
   // Server Configuration
   PORT: z.string().optional().default("3000"),
   NODE_ENV: z.string().optional(),
+
+  // Media server integration (all optional; defaults to mock data)
+  MEDIA_SERVER_TYPE: z.enum(["plex", "jellyfin", "mock"]).optional().default("mock"),
+
+  // Plex
+  PLEX_BASE_URL: z.string().optional(),
+  PLEX_TOKEN: z.string().optional(),
+
+  // Jellyfin
+  JELLYFIN_BASE_URL: z.string().optional(),
+  JELLYFIN_API_KEY: z.string().optional(),
+  JELLYFIN_USER_ID: z.string().optional(),
 });
 
 /**

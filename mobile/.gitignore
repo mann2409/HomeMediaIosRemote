@@ -42,3 +42,6 @@ yarn-error.*
 
 # Expo log
 expo.log
+
+# Local env (keep secrets out of git)
+.env

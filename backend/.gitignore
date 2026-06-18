@@ -36,3 +36,5 @@ studio.log
 
 # Prisma generated files (bunx prisma generate)
 /generated/prisma
+# Local env (keep secrets out of git)
+.env

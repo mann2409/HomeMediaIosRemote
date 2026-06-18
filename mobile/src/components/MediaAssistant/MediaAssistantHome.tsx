@@ -70,14 +70,17 @@ export function MediaAssistantHome() {
   const sessionsQuery = useQuery({
     queryKey: ["ma", "sessions"],
     queryFn: getSessions,
+    initialData: [],
   });
   const resumeQuery = useQuery({
     queryKey: ["ma", "resume"],
     queryFn: getResume,
+    initialData: [],
   });
   const recsQuery = useQuery({
     queryKey: ["ma", "recommendations"],
     queryFn: getRecommendations,
+    initialData: [],
   });
 
   // Default to first active session once loaded.

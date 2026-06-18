@@ -30,6 +30,7 @@ import {
 import type { DeviceSession, Recommendation, ResumeItem } from "./types";
 import { ContinueWatchingCard, RecommendationCard } from "./Cards";
 import { Toast } from "./Toast";
+import { DevicePickerSheet } from "./DevicePickerSheet";
 
 const ACCENT = "#8b5cf6";
 const MUTED = "#9a97a6";
@@ -47,6 +48,7 @@ export function MediaAssistantHome() {
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
     null
   );
+  const [pickerVisible, setPickerVisible] = useState(false);
   const [draft, setDraft] = useState("");
   const [chatLog, setChatLog] = useState<
     { id: string; role: "user" | "assistant"; text: string }[]
@@ -164,8 +166,15 @@ export function MediaAssistantHome() {
 
   const handleDevicePicker = () => {
     Haptics.selectionAsync().catch(() => {});
-    // TODO: device picker sheet
-    showToast(`On ${deviceName}`);
+    setPickerVisible(true);
+  };
+
+  const handleSelectDevice = (sessionId: string) => {
+    setSelectedSessionId(sessionId);
+    const picked = (sessionsQuery.data ?? []).find(
+      (s) => s.sessionId === sessionId
+    );
+    if (picked) showToast(`Switched to ${picked.deviceName}`);
   };
 
   const inputBarHeight = 76;
@@ -390,6 +399,14 @@ export function MediaAssistantHome() {
         message={toast ?? ""}
         visible={!!toast}
         bottomOffset={insets.bottom + 96}
+      />
+
+      <DevicePickerSheet
+        visible={pickerVisible}
+        sessions={sessionsQuery.data ?? []}
+        selectedSessionId={selectedSession?.sessionId ?? null}
+        onSelect={handleSelectDevice}
+        onClose={() => setPickerVisible(false)}
       />
     </View>
   );
